@@ -19,6 +19,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 APP_NAME = "Feaky Downloader"
+__version__ = "1.0.0"
 EXE = ".exe" if os.name == "nt" else ""
 _APPDATA = os.environ.get("APPDATA") or os.path.expanduser("~")
 CONFIG_DIR = os.path.join(_APPDATA, "FeakyDownloader")
@@ -208,6 +209,12 @@ class App:
         self.log_open = bool(self.cfg.get("log_open"))
 
         root.title(APP_NAME)
+        icon = os.path.join(base_dir(), "assets", "icon.ico")
+        if os.path.isfile(icon):
+            try:
+                root.iconbitmap(icon)
+            except tk.TclError:
+                pass
         root.configure(fg_color=BG)
         root.minsize(560, 300)
 

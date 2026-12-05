@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="72" align="right" alt="">
+
 # Feaky Downloader
 
 A minimal, dark desktop app for downloading video and audio with [yt-dlp](https://github.com/yt-dlp/yt-dlp).
@@ -18,31 +20,19 @@ Set your options once, then just paste a link and press **Download**.
 |---|---|
 | ![Downloading](docs/downloading.png) | ![Settings](docs/settings.png) |
 
-## Getting the app (Windows)
+## Install (Windows 10/11, 64-bit)
 
-You need [Python 3.10 or newer](https://www.python.org/downloads/) to build it. The finished app does not need Python.
+1. Download **`FeakyDownloader-Setup-x.y.z.exe`** from the [latest release](https://github.com/gituser162/yt-dlp-md/releases/latest).
+2. Run it and click through the installer. No administrator rights are needed.
+3. Open **Feaky Downloader** from the Start menu or the desktop shortcut.
 
-1. Download this repository (**Code → Download ZIP**, then unzip it) or clone it:
-   ```
-   git clone https://github.com/gituser162/yt-dlp-md.git
-   ```
-2. Double-click **`build.bat`**. It will:
-   - download `yt-dlp.exe`, `ffmpeg.exe` and `ffprobe.exe` into `bin\` (about 230 MB, first build only),
-   - install the build tools (`pyinstaller`, `customtkinter`),
-   - build the app.
-3. Open **`dist\FeakyDownloader\FeakyDownloader.exe`**.
+Everything the app needs (yt-dlp and ffmpeg) is included. You don't need Python or any other software.
 
-The `dist\FeakyDownloader` folder is the whole app. You can move it anywhere or copy it to another PC, but keep the folder together. The `.exe` needs the `_internal` folder next to it. Pin the `.exe` to Start or the taskbar for quick access.
+**Windows SmartScreen:** the installer isn't code-signed, so Windows may show "Windows protected your PC" the first time. Click **More info → Run anyway**.
 
-### Run without building
+**Uninstall:** go to *Settings → Apps → Installed apps → Feaky Downloader → Uninstall*.
 
-```
-pip install customtkinter
-python fetch_tools.py
-python feaky_downloader.py
-```
-
-Or double-click `run.bat` after the first two commands. If `bin\` is empty, the app falls back to a `yt-dlp` and `ffmpeg` installed on your PATH.
+**Update:** run the installer of a newer version. It replaces the old one and keeps your settings.
 
 ## How to use it
 
@@ -89,20 +79,51 @@ Click **⚙** to open the settings page and **✕** to go back. Changes are save
 |---|---|
 | A download fails or says "unavailable" | Click **Update yt-dlp** in Settings, then try again. |
 | "Sign in to confirm your age" or a private video | Set **Cookies from browser** to the browser where you are logged in. |
-| Video has no sound or the merge fails | Make sure `ffmpeg.exe` is in the app's `bin` folder (run `fetch_tools.py` and rebuild). |
-| Update yt-dlp fails | The app folder must be writable. Don't put it in `C:\Program Files`. |
+| Video has no sound or the merge fails | Reinstall the app. ffmpeg is part of the install. |
+| Update yt-dlp fails | Check the log. Reinstalling the latest release also brings a fresh yt-dlp. |
 | A cancelled download left `.part` files | Download the same link again to resume it, or delete the `.part` files. |
 
 Settings are stored in `%APPDATA%\FeakyDownloader\config.json`. Delete that file to start fresh.
 
-## Project files
+## For developers
+
+### Run from source
+
+Requires [Python 3.10 or newer](https://www.python.org/downloads/).
+
+```
+pip install customtkinter
+python fetch_tools.py        # downloads yt-dlp and ffmpeg into bin\
+python feaky_downloader.py
+```
+
+If `bin\` is empty, the app falls back to a `yt-dlp` and `ffmpeg` installed on your PATH.
+
+### Build the installer
+
+Install [Inno Setup 6](https://jrsoftware.org/isinfo.php) once:
+
+```
+winget install --id JRSoftware.InnoSetup -e --scope user
+```
+
+Then run:
+
+```
+python build.py
+```
+
+This fetches the tools if they are missing, bundles the app with PyInstaller into `dist\FeakyDownloader\`, and compiles `dist\FeakyDownloader-Setup-<version>.exe`. Use `python build.py --no-installer` to build only the app folder. The version comes from `__version__` in `feaky_downloader.py`.
+
+### Project files
 
 | File | Purpose |
 |---|---|
 | `feaky_downloader.py` | The app |
 | `fetch_tools.py` | Downloads yt-dlp and ffmpeg into `bin\` (`--force` re-downloads them) |
-| `build.bat` | Builds `dist\FeakyDownloader\` with PyInstaller |
-| `run.bat` | Runs the app from source |
+| `build.py` | Builds the app folder and the installer |
+| `installer.iss` | Inno Setup installer script (per-user install, Start menu and desktop shortcuts, uninstaller) |
+| `assets/` | App icon (`make_icon.py` regenerates it) |
 
 ## Credits and licenses
 
