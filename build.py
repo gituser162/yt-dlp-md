@@ -3,7 +3,7 @@
     python build.py            # app folder + installer  -> dist\FeakyDownloader-Setup-<version>.exe
     python build.py --no-installer   # only the app folder -> dist\FeakyDownloader\
 
-Steps: download yt-dlp/ffmpeg into bin\ if missing, install build dependencies,
+Steps: download yt-dlp/ffmpeg/deno into bin\ if missing, install build dependencies,
 bundle the app with PyInstaller, then compile installer.iss with Inno Setup.
 """
 
@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-TOOLS = ["yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe"]
+TOOLS = ["yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"]
 
 
 def run(*cmd):
@@ -24,7 +24,7 @@ def run(*cmd):
 
 
 def version():
-    with open(os.path.join(ROOT, "feaky_downloader.py"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "feaky", "__init__.py"), encoding="utf-8") as f:
         return re.search(r'^__version__ = "([^"]+)"', f.read(), re.M).group(1)
 
 
@@ -40,11 +40,11 @@ def find_iscc():
 def main():
     if not all(os.path.isfile(os.path.join(ROOT, "bin", t)) for t in TOOLS):
         run(sys.executable, "fetch_tools.py")
-    run(sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", "pyinstaller", "customtkinter")
+    run(sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", "pyinstaller", "customtkinter", "pillow")
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed",
         "--name", "FeakyDownloader", "--icon", "assets/icon.ico",
         "--collect-data", "customtkinter",
-        "--add-data", "assets/icon.ico;assets",
+        "--add-data", "assets/icon.ico;assets", "--add-data", "assets/icon.png;assets",
         *[a for t in TOOLS for a in ("--add-data", f"bin/{t};bin")],
         "feaky_downloader.py")
     print(f"\nApp folder: {os.path.join(ROOT, 'dist', 'FeakyDownloader')}")

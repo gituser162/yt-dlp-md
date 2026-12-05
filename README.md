@@ -2,23 +2,29 @@
 
 # Feaky Downloader
 
-A minimal, dark desktop app for downloading video and audio with [yt-dlp](https://github.com/yt-dlp/yt-dlp).
-Set your options once, then just paste a link and press **Download**.
+A modern, dark desktop app for downloading video and audio with [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+Paste a link and press **Download**, or **Parse** it first to pick the exact format.
 
-![Main window](docs/main.png)
+![Home](docs/main.png)
 
 ## Features
 
-- **Paste and go:** copy a link, switch to the app, press Enter. Copied links are pasted automatically.
-- **Video or audio:** pick the quality (up to 4K) and container (mp4, mkv, webm), or extract audio as mp3, m4a, opus, wav or flac.
-- **Presets:** one click switches between *Best video*, *1080p*, *720p*, *Audio - mp3* and *Audio - m4a*. You can save your own presets too.
-- **Remembers everything:** every setting is saved as you change it and used for every download after that.
-- **Batteries included:** the built app contains yt-dlp and ffmpeg, so nothing else needs to be installed.
-- Several links at once, whole playlists, embedded thumbnails, metadata and subtitles, skipping files you already downloaded, speed limit, browser cookies and custom yt-dlp arguments.
+- **One-click downloads:** paste a link and press Enter. Your saved settings are used, so you don't have to pick options every time. Copied links are pasted for you.
+- **Parse for full control:** see the thumbnail, title, channel and length, then choose the exact video and audio format (with file sizes), subtitles, a time range to cut, and more.
+- **Download queue:** run several downloads at once with live progress, speed and time left. Pause, resume, cancel or retry any of them.
+- **Completed list:** everything you've downloaded, grouped by day, with buttons to play the file or show it in its folder.
+- **Video or audio:** up to 4K in mp4, mkv or webm, or audio as mp3, m4a, opus, wav or flac.
+- **Presets:** *Best video*, *1080p*, *720p*, *Audio - mp3*, *Audio - m4a*, plus your own.
+- **Extras:** embed thumbnails, metadata, chapters and subtitles; skip sponsor segments (SponsorBlock); download whole playlists; skip files you already have; speed limit; browser cookies; custom yt-dlp arguments.
+- **Everything included:** the installer contains yt-dlp, ffmpeg and Deno (which yt-dlp needs for YouTube), so there's nothing else to install.
 
-| Downloading | Settings |
-|---|---|
-| ![Downloading](docs/downloading.png) | ![Settings](docs/settings.png) |
+| Parse a link | Pick formats and options |
+|:-:|:-:|
+| ![Details](docs/details.png) | ![Options](docs/details-options.png) |
+
+| Downloading | Completed |
+|:-:|:-:|
+| ![Downloading](docs/downloading.png) | ![Completed](docs/completed.png) |
 
 ## Install (Windows 10/11, 64-bit)
 
@@ -26,64 +32,86 @@ Set your options once, then just paste a link and press **Download**.
 2. Run it and click through the installer. No administrator rights are needed.
 3. Open **Feaky Downloader** from the Start menu or the desktop shortcut.
 
-Everything the app needs (yt-dlp and ffmpeg) is included. You don't need Python or any other software.
-
 **Windows SmartScreen:** the installer isn't code-signed, so Windows may show "Windows protected your PC" the first time. Click **More info → Run anyway**.
+
+**Update:** run the installer of a newer version. It replaces the old one and keeps your settings and download history.
 
 **Uninstall:** go to *Settings → Apps → Installed apps → Feaky Downloader → Uninstall*.
 
-**Update:** run the installer of a newer version. It replaces the old one and keeps your settings.
-
 ## How to use it
 
-1. **Copy a link** from YouTube or any [site yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
-2. **Switch to Feaky Downloader.** The link is pasted for you. You can also paste it yourself (Ctrl+V). Put each link on its own line to download several at once. Shift+Enter starts a new line.
-3. **Press Enter** or click **Download**.
+The top bar has three pages: **Home** (⌂), **Downloads** (↓) and **Settings** (⚙). When the Downloads tab isn't selected, its icon shows how many downloads are active.
 
-The progress bar shows the percentage, size, speed and time left. When the download is done, the status line turns green and the link box is cleared for the next one.
+### Quick download
 
-### The main screen
+1. Copy a link from YouTube or any [site yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
+2. Switch to Feaky Downloader. The link is pasted automatically, or use **Paste from Clipboard**.
+3. Press **Enter** or click **Download**.
 
-| Control | What it does |
+The download uses the settings shown under the link box: **Video / Audio**, the **preset**, and the **download folder**. Change them there or in Settings, and they stay that way. To download several links at once, paste them separated by spaces.
+
+### Parse: choose exactly what to download
+
+Click **Parse** instead of Download. After a few seconds you'll see:
+
+| Section | What you can do |
 |---|---|
-| **Video / Audio** | Download the video with sound, or only the audio. |
-| **Preset menu** | Switches several settings at once. It shows *Custom* after you change a setting by hand. |
-| **↓ folder button** | Choose where files are saved (default: your Downloads folder). |
-| **↗** | Open the download folder. |
-| **Download / Cancel** | Starts the download. While a download runs, the button becomes **Cancel**. |
-| **Show log** | Shows yt-dlp's full output. It opens by itself if a download fails. |
+| **Video card** | Check that you have the right video: thumbnail, title, channel, views and length. |
+| **Download Method** | **Default** downloads video and audio merged into one file. **Video Only** skips the sound. **Audio Only** downloads just the sound, either as is or converted (mp3, m4a, …). |
+| **Video / Audio** | Every available quality with its codec and size, or *Best available*. |
+| **Subtitles** | Embed subtitles in one language, or all languages. |
+| **Extra Options** | Filename style, **time trim** (download only part of a video, e.g. `1:30` to `2:45`), speed limit, and switches for thumbnail, metadata, chapters and skipping sponsors. |
+| **Download Directory** | Where this download is saved. |
 
-### Settings (⚙)
+The bar at the bottom shows the **estimated size**. Click **Download Now** to add it to the queue. Choices you make here apply to this download only and don't change your saved settings.
 
-Click **⚙** to open the settings page and **✕** to go back. Changes are saved immediately.
+For a **playlist** link, Parse shows the playlist with its number of videos, and you pick a quality for all of them. (Turn on *Download whole playlists* in Settings to treat links like `watch?v=…&list=…` as playlists.)
 
-- **Quality:** video resolution and container, or audio format and quality (0 = best, 9 = smallest).
+### Downloads page
+
+Each download shows its thumbnail, quality, a progress bar, speed, size and time left. The buttons on the right are:
+
+| Button | Action |
+|---|---|
+| ⏸ / ▶ | Pause or resume. Resuming continues where it stopped. |
+| ✕ | Cancel |
+| ↻ / 🗑 | Retry or remove a failed or cancelled download |
+| ☰ | Show yt-dlp's output for this download, which is useful when something fails |
+| 📁 | Show the file in Explorer |
+
+Finished downloads move to **Completed**, grouped by day. Use ▶ to play the file, 📁 to show it in its folder, and 🗑 to remove it from the list (the file is kept). **Clear list** empties the whole list. **Simultaneous downloads** in Settings sets how many run at the same time (default 2). The rest wait in the queue.
+
+### Settings
+
+Every change is saved immediately.
+
+- **Download Folder** and **Simultaneous downloads**.
+- **Download Defaults:** what the Download button uses: video or audio, quality, container, audio format and quality. You can also manage presets here.
 - **Extras:**
-  - **Embed thumbnail / metadata:** puts the cover image and the title and artist information into the file.
-  - **Whole playlist:** when a link points into a playlist, download the whole playlist instead of one video.
-  - **Skip already downloaded:** remembers what you downloaded and skips it next time. Useful for playlists you update regularly.
-  - **Safe filenames:** only plain letters in file names, with no spaces or special characters.
-  - **Subtitles:** embeds subtitles in these languages (e.g. `en`, `en,de` or `all`).
+  - Embed thumbnail, metadata and chapters into the file.
+  - Skip sponsors: cuts sponsor segments using SponsorBlock.
+  - Download whole playlists.
+  - Skip already downloaded: remembers what you downloaded and skips it next time.
+  - Safe filenames: plain letters only.
+  - Embed subtitles: e.g. `en`, `en,de` or `all`.
 - **Advanced:**
-  - **Filename template:** how files are named. See [yt-dlp output templates](https://github.com/yt-dlp/yt-dlp#output-template). Example: `%(uploader)s/%(title)s.%(ext)s` puts each channel in its own folder.
-  - **Cookies from browser:** uses your browser's login for videos that need you to be signed in (age-restricted, members-only). Close the browser first if it fails.
-  - **Speed limit:** e.g. `2M` for 2 MB/s.
-  - **Extra yt-dlp arguments:** any other [yt-dlp option](https://github.com/yt-dlp/yt-dlp#usage-and-options), e.g. `--sponsorblock-remove sponsor`.
-- **Behaviour:** turn auto-paste on or off, and choose whether a pasted link starts downloading by itself.
-- **Save as preset / Delete preset / Reset:** manage your own presets, or go back to the default settings.
-- **Update yt-dlp:** gets the newest yt-dlp. Do this when downloads from a site suddenly stop working, because sites change often.
+  - **Filename template** ([yt-dlp output templates](https://github.com/yt-dlp/yt-dlp#output-template); e.g. `%(uploader)s/%(title)s.%(ext)s` gives each channel its own folder).
+  - **Cookies from browser**, for age-restricted or members-only videos.
+  - **Speed limit**, e.g. `2M` for 2 MB/s.
+  - **Extra yt-dlp arguments.**
+- **Behaviour:** auto-paste copied links, and optionally start downloading right away.
+- **About:** versions of the bundled tools, **Update yt-dlp**, **Settings folder**, **Project page** and **Reset settings**.
 
 ## Troubleshooting
 
 | Problem | What to try |
 |---|---|
-| A download fails or says "unavailable" | Click **Update yt-dlp** in Settings, then try again. |
-| "Sign in to confirm your age" or a private video | Set **Cookies from browser** to the browser where you are logged in. |
-| Video has no sound or the merge fails | Reinstall the app. ffmpeg is part of the install. |
-| Update yt-dlp fails | Check the log. Reinstalling the latest release also brings a fresh yt-dlp. |
-| A cancelled download left `.part` files | Download the same link again to resume it, or delete the `.part` files. |
+| A download fails or a site stops working | Settings → **Update yt-dlp**, then try again. Sites change often, and yt-dlp keeps up. |
+| "Sign in to confirm your age" or a private video | Set **Cookies from browser** to the browser where you're logged in. Close that browser first if it fails. |
+| Parse shows an error | Check the link in a browser. Some sites need cookies (see above). |
+| Something else failed | Open the download's log (☰) to see yt-dlp's exact message. |
 
-Settings are stored in `%APPDATA%\FeakyDownloader\config.json`. Delete that file to start fresh.
+Settings and the download history are stored in `%APPDATA%\FeakyDownloader\`. Delete that folder to start fresh.
 
 ## For developers
 
@@ -92,12 +120,12 @@ Settings are stored in `%APPDATA%\FeakyDownloader\config.json`. Delete that file
 Requires [Python 3.10 or newer](https://www.python.org/downloads/).
 
 ```
-pip install customtkinter
-python fetch_tools.py        # downloads yt-dlp and ffmpeg into bin\
+pip install customtkinter pillow
+python fetch_tools.py        # downloads yt-dlp, ffmpeg and deno into bin\
 python feaky_downloader.py
 ```
 
-If `bin\` is empty, the app falls back to a `yt-dlp` and `ffmpeg` installed on your PATH.
+If `bin\` is empty, the app falls back to `yt-dlp`, `ffmpeg` and `deno` on your PATH.
 
 ### Build the installer
 
@@ -113,18 +141,22 @@ Then run:
 python build.py
 ```
 
-This fetches the tools if they are missing, bundles the app with PyInstaller into `dist\FeakyDownloader\`, and compiles `dist\FeakyDownloader-Setup-<version>.exe`. Use `python build.py --no-installer` to build only the app folder. The version comes from `__version__` in `feaky_downloader.py`.
+This fetches the tools if they are missing, bundles the app with PyInstaller into `dist\FeakyDownloader\`, and compiles `dist\FeakyDownloader-Setup-<version>.exe`. Use `--no-installer` to build only the app folder. The version comes from `__version__` in `feaky/__init__.py`.
 
-### Project files
+### Project layout
 
-| File | Purpose |
+| Path | Purpose |
 |---|---|
-| `feaky_downloader.py` | The app |
-| `fetch_tools.py` | Downloads yt-dlp and ffmpeg into `bin\` (`--force` re-downloads them) |
-| `build.py` | Builds the app folder and the installer |
-| `installer.iss` | Inno Setup installer script (per-user install, Start menu and desktop shortcuts, uninstaller) |
+| `feaky_downloader.py` | Entry point |
+| `feaky/app.py` | The window: top bar, Home, details (Parse), Downloads and Settings pages |
+| `feaky/core.py` | Non-UI logic: settings, yt-dlp command building, parsing, the download queue |
+| `feaky/theme.py` | Colours, icons (Windows' Segoe icon font), thumbnail rendering |
+| `fetch_tools.py` | Downloads yt-dlp, ffmpeg and deno into `bin\` (`--force` re-downloads them) |
+| `build.py` / `installer.iss` | App and installer build |
 | `assets/` | App icon (`make_icon.py` regenerates it) |
 
 ## Credits and licenses
 
-Feaky Downloader is a front-end for [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense). It uses [FFmpeg](https://ffmpeg.org/) ([yt-dlp's builds](https://github.com/yt-dlp/FFmpeg-Builds), GPL) and [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) (MIT). Only download content you have the right to download.
+Feaky Downloader is a front-end for [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense). The installer bundles [FFmpeg](https://ffmpeg.org/) ([yt-dlp's builds](https://github.com/yt-dlp/FFmpeg-Builds), GPL) and [Deno](https://deno.com/) (MIT). The UI uses [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) (MIT) and [Pillow](https://python-pillow.org/) (MIT-CMU). The layout is inspired by [imsyy/yt-dlp-gui](https://github.com/imsyy/yt-dlp-gui) (MIT).
+
+Only download content you have the right to download.
