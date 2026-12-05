@@ -1,0 +1,11 @@
+# Bundled tools are downloaded by fetch_tools.py (ffmpeg is too large for git)
+bin/
+
+# PyInstaller output
+build/
+dist/
+*.spec
+
+# Python
+__pycache__/
+*.pyc
