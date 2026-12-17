@@ -295,6 +295,8 @@ class App:
             self._sync_mode()
         elif key == "output_dir":
             self.pages["home"].sync_folder()
+        elif key == "link_mode":
+            self.pages["home"].sync_link_mode()
         elif key == "concurrency":
             self.manager.concurrency = int(self.vars["concurrency"].get())
             self.manager.pump()
@@ -531,11 +533,9 @@ class App:
             return
         self._last_clip = clip
         urls = C.URL_RE.findall(clip)
-        home = self.pages["home"]
-        if urls and urls != home.urls():
-            home.set_urls(urls)
-            if self.vars["auto_start"].get():
-                self.root.after(200, home.download)
+        if urls:
+            # Only fills the link box; downloading always waits for the Download button.
+            self.pages["home"].add_urls(urls)
 
     def on_close(self):
         if self.manager.running() and not messagebox.askyesno(
@@ -557,29 +557,48 @@ class HomePage(ctk.CTkFrame):
 
         ctk.CTkLabel(wrap, text="  Feaky", image=app.logo(60), compound="left", font=app.f_hero,
                      text_color=T.TEXT).pack()
-        ctk.CTkLabel(wrap, text="Paste a video link, download instantly", font=app.f_lead,
-                     text_color=T.MUTED).pack(pady=(8, 26))
+        ctk.CTkLabel(wrap, text="Paste a link, pick your options, press Download", font=app.f_lead,
+                     text_color=T.MUTED).pack(pady=(8, 22))
+
+        self.link_seg = app.seg(wrap, ["Solo", "Multiple"],
+                                command=lambda v: app.vars["link_mode"].set(v.lower()))
+        self.link_seg.pack(pady=(0, 14))
 
         row = ctk.CTkFrame(wrap, fg_color="transparent")
         row.pack()
-        self.entry = ctk.CTkEntry(row, width=470, height=48, corner_radius=24, border_width=1,
+        self.input_box = ctk.CTkFrame(row, fg_color="transparent")
+        self.input_box.pack(side="left", anchor="n")
+        # Solo: one link in a single-line box.
+        self.entry = ctk.CTkEntry(self.input_box, width=470, height=48, corner_radius=24, border_width=1,
                                   fg_color=T.INPUT, border_color=T.INPUT, text_color=T.TEXT,
                                   placeholder_text="Enter video URL…", placeholder_text_color=T.FAINT,
                                   font=app.f_input)
-        self.entry.pack(side="left")
         self.entry.bind("<Return>", lambda _e: self.download())
-        self.entry.bind("<FocusIn>", lambda _e: self.entry.configure(border_color=T.ACCENT), add=True)
-        self.entry.bind("<FocusOut>", lambda _e: self.entry.configure(border_color=T.INPUT), add=True)
-        self.parse_btn = app.button(row, "Parse", self.parse, kind="soft", icon_name="search",
+        # Multiple: a list of links, one per line.
+        self.text = ctk.CTkTextbox(self.input_box, width=470, height=170, corner_radius=18, border_width=1,
+                                   fg_color=T.INPUT, border_color=T.INPUT, text_color=T.TEXT,
+                                   font=app.f_input, wrap="none")
+        self.text.bind("<Control-Return>", lambda _e: (self.download(), "break")[1])
+        self.text.bind("<KeyRelease>", lambda _e: self._update_count())
+        self.text.bind("<<Paste>>", lambda _e: self.app.root.after(10, self._update_count), add=True)
+        for w in (self.entry, self.text):
+            w.bind("<FocusIn>", lambda _e, w=w: w.configure(border_color=T.ACCENT), add=True)
+            w.bind("<FocusOut>", lambda _e, w=w: w.configure(border_color=T.INPUT), add=True)
+
+        btns = ctk.CTkFrame(row, fg_color="transparent")
+        btns.pack(side="left", anchor="n")
+        self.parse_btn = app.button(btns, "Parse", self.parse, kind="soft", icon_name="search",
                                     height=48, width=108)
-        self.parse_btn.pack(side="left", padx=(10, 0))
-        app.button(row, "Download", self.download, kind="primary", icon_name="download",
-                   height=48, width=128).pack(side="left", padx=(8, 0))
+        self.download_btn = app.button(btns, "Download", self.download, kind="primary", icon_name="download",
+                                       height=48, width=128)
+        self.download_btn.pack(side="left", padx=(8, 0))
 
         chips = ctk.CTkFrame(wrap, fg_color="transparent")
         chips.pack(pady=(16, 0))
         app.button(chips, "Paste from Clipboard", self.paste, kind="secondary", icon_name="paste",
                    height=34).pack(side="left")
+        app.button(chips, "Clear", self.clear, kind="ghost", icon_name="cancel",
+                   height=34).pack(side="left", padx=(8, 0))
         app.button(chips, "History", lambda: app.show("downloads"), kind="ghost", icon_name="history",
                    height=34).pack(side="left", padx=(8, 0))
 
@@ -598,16 +617,52 @@ class HomePage(ctk.CTkFrame):
 
         self.msg = ctk.CTkLabel(wrap, text="", font=app.f_small, text_color=T.FAINT)
         self.msg.pack(pady=(22, 0))
-        self.set_message()
+        self.sync_link_mode()
         self.sync_folder()
 
+    @property
+    def multiple(self):
+        return self.app.vars["link_mode"].get() == "multiple"
+
     def set_message(self, text=None, kind="faint"):
+        if text is None and self.multiple:
+            n = len(self.urls())
+            text = (f"{n} link{'s' if n != 1 else ''} in the list. Click Download to start."
+                    if n else "Paste links one per line, or copy them one by one. Nothing starts until "
+                              "you click Download.")
         self.msg.configure(
             text=text or "Supports thousands of websites including YouTube, TikTok, X, Vimeo and more.",
             text_color=T.ERROR if kind == "err" else T.FAINT)
 
+    def _update_count(self):
+        self.set_message()
+
+    def sync_link_mode(self):
+        """Show the single-line box (Solo) or the list box (Multiple)."""
+        multiple = self.multiple
+        self.link_seg.set("Multiple" if multiple else "Solo")
+        # Carry the links over from whichever box was showing.
+        if self.text.winfo_manager():
+            current = list(dict.fromkeys(C.URL_RE.findall(self.text.get("1.0", "end"))))
+        else:
+            current = C.URL_RE.findall(self.entry.get())
+        self.entry.pack_forget()
+        self.text.pack_forget()
+        self.parse_btn.pack_forget()
+        if multiple:
+            self.text.pack()
+            self._set_text(current)
+        else:
+            self.entry.pack()
+            self.parse_btn.pack(side="left", padx=(10, 0), before=self.download_btn)
+            self.entry.delete(0, "end")
+            if current:
+                self.entry.insert(0, current[0])
+        self.set_message()
+        self.on_show()
+
     def on_show(self):
-        self.app.root.after(50, self.entry.focus_set)
+        self.app.root.after(50, (self.text if self.multiple else self.entry).focus_set)
 
     def sync_mode(self):
         self.mode_seg.set("Audio" if self.app.vars["mode"].get() == "audio" else "Video")
@@ -618,31 +673,59 @@ class HomePage(ctk.CTkFrame):
         self.folder_btn.configure(text=" " + truncate(name, 20))
 
     def urls(self):
+        """Links in the box: only the first one in Solo, all of them (no duplicates) in Multiple."""
+        if self.multiple:
+            text = self.text.get("1.0", "end").strip()
+            return list(dict.fromkeys(C.URL_RE.findall(text)))
         text = self.entry.get().strip()
-        return C.URL_RE.findall(text) or ([text] if text else [])
+        urls = C.URL_RE.findall(text) or ([text] if text else [])
+        return urls[:1]
+
+    def _set_text(self, urls):
+        self.text.delete("1.0", "end")
+        if urls:
+            self.text.insert("1.0", "\n".join(urls) + "\n")
+        self.text.see("end")
 
     def set_urls(self, urls):
-        self.entry.delete(0, "end")
-        self.entry.insert(0, " ".join(urls))
+        """Replace the box contents."""
+        if self.multiple:
+            self._set_text(urls)
+        else:
+            self.entry.delete(0, "end")
+            self.entry.insert(0, urls[0] if urls else "")
         self.set_message()
 
+    def add_urls(self, urls):
+        """Solo: the new link replaces the old one. Multiple: new links are added to the list."""
+        if self.multiple:
+            have = self.urls()
+            self._set_text(have + [u for u in dict.fromkeys(urls) if u not in have])
+            self.set_message()
+        else:
+            self.set_urls(urls[:1])
+            if len(urls) > 1:
+                self.set_message("Solo takes one link. Switch to Multiple to download a list.")
+
+    def clear(self):
+        self.set_urls([])
+        self.on_show()
+
     def paste(self):
-        clip = self.app._clipboard().strip()
-        urls = C.URL_RE.findall(clip)
+        urls = C.URL_RE.findall(self.app._clipboard().strip())
         if urls:
-            self.set_urls(urls)
+            self.add_urls(urls)
         else:
             self.set_message("The clipboard doesn't contain a link.", "err")
 
     def download(self):
         urls = self.urls()
         if not urls:
-            self.set_message("Paste a link first.", "err")
-            self.entry.focus_set()
+            self.set_message("Paste a link first." if not self.multiple else "Add some links first.", "err")
+            self.on_show()
             return
         if self.app.quick_download(urls):
-            self.entry.delete(0, "end")
-            self.set_message()
+            self.set_urls([])
 
     def parse(self):
         urls = self.urls()
@@ -1313,10 +1396,8 @@ class SettingsPage(ctk.CTkFrame):
 
         # Behaviour
         b = card("Behaviour")
-        app.switch(b, v["auto_paste"], "Auto-paste copied links when the window is focused").grid(
-            row=0, column=0, sticky="w", pady=6)
-        app.switch(b, v["auto_start"], "Start downloading right after auto-paste").grid(
-            row=1, column=0, sticky="w", pady=6)
+        app.switch(b, v["auto_paste"], "Auto-paste copied links into the link box when the window is focused "
+                   "(downloads still wait for the Download button)").grid(row=0, column=0, sticky="w", pady=6)
 
         # About
         b = card("About")

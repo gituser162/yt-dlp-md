@@ -5,11 +5,14 @@
 A modern, dark desktop app for downloading video and audio with [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 Paste a link and press **Download**, or **Parse** it first to pick the exact format.
 
-![Home](docs/main.png)
+| Solo: one link | Multiple: a list of links |
+|:-:|:-:|
+| ![Solo](docs/main.png) | ![Multiple](docs/multiple.png) |
 
 ## Features
 
-- **One-click downloads:** paste a link and press Enter. Your saved settings are used, so you don't have to pick options every time. Copied links are pasted for you.
+- **Quick downloads:** paste a link and press **Download**. Your saved settings are used, so you don't have to pick options every time. Copied links are pasted for you, and nothing starts until you click Download.
+- **Solo or Multiple:** download one link, or build a list of links and download them all at once.
 - **Parse for full control:** see the thumbnail, title, channel and length, then choose the exact video and audio format (with file sizes), subtitles, a time range to cut, and more.
 - **Download queue:** run several downloads at once with live progress, speed and time left. Pause, resume, cancel or retry any of them.
 - **Completed list:** everything you've downloaded, grouped by day, with buttons to play the file or show it in its folder.
@@ -44,15 +47,26 @@ The top bar has three pages: **Home** (⌂), **Downloads** (↓) and **Settings*
 
 ### Quick download
 
+The **Solo / Multiple** switch above the link box picks how many links you download at once. Feaky remembers your choice.
+
+**Solo** (one link):
+
 1. Copy a link from YouTube or any [site yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
-2. Switch to Feaky Downloader. The link is pasted automatically, or use **Paste from Clipboard**.
+2. Switch to Feaky Downloader. The link is pasted automatically, or use **Paste from Clipboard**. A newly copied link replaces the old one.
 3. Press **Enter** or click **Download**.
 
-The download uses the settings shown under the link box: **Video / Audio**, the **preset**, and the **download folder**. Change them there or in Settings, and they stay that way. To download several links at once, paste them separated by spaces.
+**Multiple** (a list of links):
+
+1. Paste a list of links, one per line. Or copy links one by one: each time you switch back to Feaky, the copied link is added to the list. Duplicates are skipped.
+2. Click **Download** (or press **Ctrl+Enter**) to queue every link in the list.
+
+Nothing downloads until you click Download. **Clear** empties the link box. **Parse** is only available in Solo, because it shows the details of one video.
+
+The download uses the settings shown under the link box: **Video / Audio**, the **preset**, and the **download folder**. Change them there or in Settings, and they stay that way.
 
 ### Parse: choose exactly what to download
 
-Click **Parse** instead of Download. After a few seconds you'll see:
+In Solo mode, click **Parse** instead of Download. After a few seconds you'll see:
 
 | Section | What you can do |
 |---|---|
@@ -99,7 +113,7 @@ Every change is saved immediately.
   - **Cookies from browser**, for age-restricted or members-only videos.
   - **Speed limit**, e.g. `2M` for 2 MB/s.
   - **Extra yt-dlp arguments.**
-- **Behaviour:** auto-paste copied links, and optionally start downloading right away.
+- **Behaviour:** auto-paste copied links into the link box. Downloads still wait for the Download button.
 - **About:** versions of the bundled tools, **Update yt-dlp**, **Settings folder**, **Project page** and **Reset settings**.
 
 ## Troubleshooting
