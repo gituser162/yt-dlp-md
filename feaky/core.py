@@ -74,7 +74,7 @@ PROGRESS_TEMPLATE = ("download:__FK__ %(progress.status)s|%(progress._percent_st
                      "%(progress._downloaded_bytes_str)s|%(progress._total_bytes_str)s|"
                      "%(progress._total_bytes_estimate_str)s|%(progress._speed_str)s|"
                      "%(progress._eta_str)s|%(info.format_id)s|%(info.height)s|%(info.fps)s|"
-                     "%(info.vcodec)s|%(info.title)s|%(info.thumbnail)s")
+                     "%(info.vcodec)s|%(info.title)j|%(info.thumbnail)s")  # j = ASCII-escaped JSON, safe in any code page
 POSTPROCESS_TEMPLATE = "postprocess:__FKPP__ %(progress.status)s|%(progress.postprocessor)s"
 URL_RE = re.compile(r"https?://\S+")
 
@@ -101,7 +101,9 @@ class Tools:
         self.deno = find("deno")
 
     def base_args(self):
-        args = [self.ytdlp]
+        # Force UTF-8 output: otherwise yt-dlp writes in the Windows code page (e.g. cp1251)
+        # and Cyrillic titles and file paths arrive garbled.
+        args = [self.ytdlp, "--encoding", "utf-8"]
         if self.ffmpeg_dir:
             args += ["--ffmpeg-location", self.ffmpeg_dir]
         if self.deno:
@@ -160,9 +162,64 @@ def load_history():
     try:
         with open(HISTORY_PATH, encoding="utf-8") as f:
             data = json.load(f)
-        return [h for h in data if isinstance(h, dict)]
     except (OSError, ValueError):
         return []
+    history = [h for h in data if isinstance(h, dict)]
+    if any([_repair_entry(h) for h in history]):  # a list, so every entry is repaired
+        try:
+            save_history(history)
+        except OSError:
+            pass
+    return history
+
+
+def _garble(text):
+    """How older versions recorded `text`: yt-dlp wrote it in a Windows code page and it was
+    decoded as UTF-8. Returns every possible result (one per likely code page)."""
+    out = set()
+    for cp in _codepages():
+        try:
+            out.add(text.encode(cp).decode("utf-8", "replace"))
+        except (UnicodeError, LookupError):
+            pass
+    return out
+
+
+def _codepages():
+    cps = []
+    if os.name == "nt":
+        import ctypes
+        cps += [f"cp{ctypes.windll.kernel32.GetACP()}", f"cp{ctypes.windll.kernel32.GetOEMCP()}"]
+    return cps + ["cp1251", "cp1252", "cp866"]
+
+
+def _repair_entry(h):
+    """Fix titles/paths garbled by older versions by matching them against the real file
+    on disk. Returns True if the entry changed."""
+    path, title = h.get("filepath") or "", h.get("title") or ""
+    if "\ufffd" not in path + title:
+        return False
+    changed = False
+    if "\ufffd" in path:
+        folder, name = os.path.split(path)
+        try:
+            found = [f for f in os.listdir(folder) if name in _garble(f)]
+        except OSError:
+            found = []
+        if len(found) != 1:
+            return False
+        path = h["filepath"] = os.path.join(folder, found[0])
+        changed = True
+    if "\ufffd" in title and "\ufffd" not in path:
+        # The title is usually the filename, or a part of it (templates add the id, uploader…).
+        stem = os.path.splitext(os.path.basename(path))[0]
+        for i in range(len(stem)):
+            match = next((stem[i:j] for j in range(len(stem), i, -1) if title in _garble(stem[i:j])), None)
+            if match:
+                h["title"] = match
+                changed = True
+                break
+    return changed
 
 
 def save_history(history):
@@ -431,6 +488,7 @@ class Job:
             self.eta = _na(eta) if status == "downloading" else ""
             is_video = _na(vcodec) != "" and _na(height) != ""
             self.part = "Video" if is_video else "Audio"
+            title = _json_str(title)
             if _na(title):
                 self.title = title.strip()
             if _na(thumb):
@@ -466,6 +524,15 @@ class Job:
             self.multi_part = "+" in m.group(1)
         if line.startswith("ERROR: "):
             self.error = line[7:]
+
+
+def _json_str(text):
+    """Decode a %(field)j value; fall back to the raw text."""
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return text
+    return value if isinstance(value, str) else ""
 
 
 class DownloadManager:
