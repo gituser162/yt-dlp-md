@@ -21,6 +21,7 @@ from . import login
 from . import theme as T
 from . import updater
 from .theme import icon
+from .widgets import NavButton, SmoothScrollFrame
 
 TRIM_RE = re.compile(r"^\d+(:\d{1,2}){0,2}(\.\d+)?$")
 
@@ -70,8 +71,9 @@ class App:
             except tk.TclError:
                 pass
         root.configure(fg_color=T.BG)
-        root.minsize(780, 580)
+        root.minsize(780, 640)
         self._restore_geometry()
+        root.after(50, self._style_window)
 
         F = ctk.CTkFont
         self.f_brand = F(T.UI_FONT, 19, "bold")
@@ -109,27 +111,41 @@ class App:
     def _restore_geometry(self):
         m = re.match(r"^(\d+)x(\d+)([+-]-?\d+[+-]-?\d+)?$", self.cfg.get("geometry") or "")
         scale = ctk.ScalingTracker.get_window_scaling(self.root)
-        if m and int(m.group(1)) >= 780 * scale and int(m.group(2)) >= 580 * scale:
+        if m and int(m.group(1)) >= 780 * scale and int(m.group(2)) >= 640 * scale:
             self.root.wm_geometry(self.cfg["geometry"])
         else:
             self.root.geometry("1000x760")
 
+    def _style_window(self):
+        """Glass, and a title bar in the window's colour (older Windows ignores both)."""
+        r, g, b = (int(T.SOLID[i:i + 2], 16) for i in (1, 3, 5))
+        color = ctypes.c_int(b << 16 | g << 8 | r)
+        try:
+            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
+            if T.GLASS:
+                T.apply_glass(hwnd)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(color), 4)  # caption colour
+        except (AttributeError, OSError):
+            pass
+
     def _build_shell(self):
-        bar = ctk.CTkFrame(self.root, fg_color=T.BAR, corner_radius=0, height=64)
+        bar = ctk.CTkFrame(self.root, fg_color=T.BG, corner_radius=0, height=72)
         bar.pack(fill="x")
         bar.pack_propagate(False)
-        ctk.CTkFrame(self.root, fg_color=T.BORDER, corner_radius=0, height=1).pack(fill="x")
 
-        ctk.CTkLabel(bar, text="  Feaky", image=self.logo(28), compound="left", font=self.f_brand,
+        ctk.CTkLabel(bar, text="  Feaky", image=self.logo(32), compound="left", font=self.f_brand,
                      text_color=T.TEXT).pack(side="left", padx=22)
         self.nav = {}
-        center = ctk.CTkFrame(bar, fg_color="transparent")
+        self._nav_state = {}
+        center = ctk.CTkFrame(bar, fg_color=T.CARD, corner_radius=16, border_width=1, border_color=T.BORDER)
         center.place(relx=0.5, rely=0.5, anchor="center")
-        self._nav_button(center, "home", "Home", "home").pack(side="left", padx=4)
-        self._nav_button(center, "downloads", "Downloads", "download").pack(side="left", padx=4)
+        for i, (key, label, icon_name, width) in enumerate([
+                ("home", "Home", "home", 96), ("downloads", "Downloads", "download", 166),
+                ("settings", "Settings", "settings", 112)]):
+            self._nav_button(center, key, label, icon_name, width).pack(
+                side="left", padx=(5 if i == 0 else 0, 5), pady=5)
         right = ctk.CTkFrame(bar, fg_color="transparent")
         right.pack(side="right", padx=16)
-        self._nav_button(right, "settings", "Settings", "settings").pack(side="right")
         self.update_pill = self.button(right, "Update", self.update_app, kind="soft", icon_name="update",
                                        height=34)
 
@@ -144,10 +160,11 @@ class App:
                                       text_color=T.TEXT)
         self.toast_lbl.pack(padx=16, pady=9)
 
-    def _nav_button(self, parent, key, label, icon_name):
-        b = ctk.CTkButton(parent, text="", width=44, height=40, corner_radius=20, font=self.f_nav,
-                          fg_color="transparent", hover_color=T.HOVER, compound="left",
-                          command=lambda: self.show(key))
+    def _nav_button(self, parent, key, label, icon_name, width):
+        # The size never changes, so the buttons stay put when the page does.
+        b = NavButton(parent, text=" " + label, width=width, height=36, corner_radius=11, font=self.f_nav,
+                      fg_color="transparent", hover_color=T.HOVER, text_color=T.MUTED,
+                      image=icon(icon_name, T.MUTED, 17), compound="left", command=lambda: self.show(key))
         self.nav[key] = (b, label, icon_name)
         return b
 
@@ -155,22 +172,28 @@ class App:
         for key, (b, label, ic) in self.nav.items():
             active = self.current == key or (key == "home" and self.current == "detail")
             count = len(self.manager.active()) if key == "downloads" else 0
-            if active:
-                b.configure(text=f" {label}", image=icon(ic, T.ACCENT, 18), fg_color=T.ACCENT_SOFT,
-                            hover_color=T.ACCENT_SOFT_HOVER, text_color=T.ACCENT)
-            else:
-                b.configure(text=f" {count}" if count else "", image=icon(ic, T.TEXT, 18),
-                            fg_color="transparent", hover_color=T.HOVER, text_color=T.ACCENT)
+            if self._nav_state.get(key) == (active, count):
+                continue  # redrawing for nothing flickers
+            self._nav_state[key] = (active, count)
+            color = T.ACCENT if active else T.MUTED
+            b.configure(text=f" {label}" + (f"  {count}" if count else ""), image=icon(ic, color, 17),
+                        text_color=color, fg_color=T.ACCENT_SOFT if active else "transparent",
+                        hover_color=T.ACCENT_SOFT if active else T.HOVER)
 
     def show(self, key):
-        if self.current:
-            self.pages[self.current].pack_forget()
-        self.current = key
+        old, self.current = self.current, key
+        self._update_nav()
+        if old == key:
+            return
         page = self.pages[key]
-        page.pack(fill="both", expand=True)
         if hasattr(page, "on_show"):
             page.on_show()
-        self._update_nav()
+        # Put the new page over the old one and draw it before removing the old one: no blank flash.
+        page.place(relwidth=1, relheight=1)
+        page.lift()
+        self.root.update_idletasks()
+        if old:
+            self.pages[old].place_forget()
 
     def toast(self, text, kind="info"):
         name, color = {"ok": ("check", T.SUCCESS), "err": ("cancel", T.ERROR),
@@ -208,7 +231,7 @@ class App:
     # ------------------------------------------------------------ widget factories
 
     def card(self, parent, title=None, pady=(0, 18)):
-        f = ctk.CTkFrame(parent, fg_color=T.CARD, corner_radius=12, border_width=1, border_color=T.BORDER)
+        f = ctk.CTkFrame(parent, fg_color=T.CARD, corner_radius=16, border_width=1, border_color=T.BORDER)
         if title:
             ctk.CTkLabel(f, text=title, font=self.f_h2, text_color=T.TEXT,
                          anchor="w").pack(anchor="w", padx=20, pady=(16, 10))
@@ -221,14 +244,14 @@ class App:
         "soft": (T.ACCENT_SOFT, T.ACCENT_SOFT_HOVER, T.ACCENT),
         "secondary": (T.INPUT, T.HOVER, T.TEXT),
         "ghost": ("transparent", T.HOVER, T.MUTED),
-        "danger": (T.ERROR_SOFT, "#4A2A30", T.ERROR),
+        "danger": (T.ERROR_SOFT, T.ERROR_SOFT_HOVER, T.ERROR),
     }
 
     def button(self, parent, text, command, kind="primary", icon_name=None, height=38, width=0, font=None):
         fg, hover, txt = self.BUTTON_STYLES[kind]
         return ctk.CTkButton(
             parent, text=(" " + text) if icon_name and text else text, command=command,
-            height=height, width=width, corner_radius=height // 2, fg_color=fg, hover_color=hover,
+            height=height, width=width, corner_radius=round(height * 0.3), fg_color=fg, hover_color=hover,
             text_color=txt, text_color_disabled=T.FAINT,
             font=font or (self.f_body_b if kind == "primary" else self.f_body),
             image=icon(icon_name, txt, 16) if icon_name else None, compound="left")
@@ -276,7 +299,7 @@ class App:
     def seg(self, parent, values, command=None, variable=None):
         return ctk.CTkSegmentedButton(
             parent, values=values, variable=variable, command=command, height=34, corner_radius=8,
-            font=self.f_body, fg_color=T.INPUT, selected_color="#7259E6", selected_hover_color="#8069EE",
+            font=self.f_body, fg_color=T.INPUT, selected_color=T.SELECTED, selected_hover_color=T.SELECTED_HOVER,
             unselected_color=T.INPUT, unselected_hover_color=T.HOVER, text_color=T.TEXT,
             text_color_disabled=T.FAINT)
 
@@ -285,9 +308,8 @@ class App:
         return ctk.CTkLabel(parent, text=text, text_color=color, font=font or self.f_body, anchor="w", **kw)
 
     def scroll(self, parent):
-        return ctk.CTkScrollableFrame(parent, fg_color=T.BG, corner_radius=0,
-                                      scrollbar_button_color=T.BORDER,
-                                      scrollbar_button_hover_color=T.HOVER)
+        return SmoothScrollFrame(parent, fg_color=T.BG, corner_radius=0, scrollbar_button_color=T.HOVER,
+                                 scrollbar_button_hover_color=T.FAINT)
 
     # ------------------------------------------------------------ settings vars & persistence
 
@@ -370,7 +392,7 @@ class App:
     def save_preset(self):
         dialog = ctk.CTkInputDialog(
             title="Save preset", text="Name for the current settings:", font=self.f_body,
-            fg_color=T.BG, text_color=T.TEXT, button_fg_color=T.ACCENT, button_hover_color=T.ACCENT_HOVER,
+            fg_color=T.SOLID, text_color=T.TEXT, button_fg_color=T.ACCENT, button_hover_color=T.ACCENT_HOVER,
             button_text_color=T.ON_ACCENT, entry_fg_color=T.INPUT, entry_border_color=T.BORDER,
             entry_text_color=T.TEXT)
         name = (dialog.get_input() or "").strip()
@@ -506,7 +528,7 @@ class App:
         state = "disabled" if busy else "normal"
         self.pages["settings"].update_btn.configure(text=" " + (text or "Check for updates"), state=state)
         if self.release:
-            self.update_pill.configure(text=" " + text, state=state)
+            self.update_pill.configure(text=" " + (busy or "Update"), state=state)
             self.update_pill.pack(side="right", padx=(0, 8))
 
     def update_app(self):
@@ -646,38 +668,44 @@ class HomePage(ctk.CTkFrame):
         wrap = ctk.CTkFrame(self, fg_color="transparent")
         wrap.place(relx=0.5, rely=0.45, anchor="center")
 
-        ctk.CTkLabel(wrap, text="  Feaky", image=app.logo(60), compound="left", font=app.f_hero,
-                     text_color=T.TEXT).pack()
+        self.wrap = wrap
+        self.hero_size = None
+        self.hero = ctk.CTkLabel(wrap, text="", image=app.logo(112), height=120)
+        self.hero.pack()
+        self.name_lbl = ctk.CTkLabel(wrap, text="Feaky", font=app.f_hero, text_color=T.TEXT)
+        self.name_lbl.pack(pady=(8, 0))
+        for w in (self, wrap):  # the window or the content changed size
+            w.bind("<Configure>", lambda _e: self._fit_hero(), add=True)
         ctk.CTkLabel(wrap, text="Paste a link, pick your options, press Download", font=app.f_lead,
-                     text_color=T.MUTED).pack(pady=(8, 22))
+                     text_color=T.MUTED).pack(pady=(0, 20))
 
         self.link_seg = app.seg(wrap, ["Solo", "Multiple"],
                                 command=lambda v: app.vars["link_mode"].set(v.lower()))
         self.link_seg.pack(pady=(0, 14))
 
-        row = ctk.CTkFrame(wrap, fg_color="transparent")
+        row = ctk.CTkFrame(wrap, fg_color=T.CARD, corner_radius=20, border_width=1, border_color=T.BORDER)
         row.pack()
         self.input_box = ctk.CTkFrame(row, fg_color="transparent")
-        self.input_box.pack(side="left", anchor="n")
+        self.input_box.pack(side="left", anchor="n", padx=(8, 0), pady=6)
         # Solo: one link in a single-line box.
-        self.entry = ctk.CTkEntry(self.input_box, width=470, height=48, corner_radius=24, border_width=1,
-                                  fg_color=T.INPUT, border_color=T.INPUT, text_color=T.TEXT,
+        self.entry = ctk.CTkEntry(self.input_box, width=470, height=48, corner_radius=14, border_width=0,
+                                  fg_color=T.CARD, border_color=T.CARD, text_color=T.TEXT,
                                   placeholder_text="Enter video URL…", placeholder_text_color=T.FAINT,
                                   font=app.f_input)
         self.entry.bind("<Return>", lambda _e: self.download())
         # Multiple: a list of links, one per line.
-        self.text = ctk.CTkTextbox(self.input_box, width=470, height=170, corner_radius=18, border_width=1,
-                                   fg_color=T.INPUT, border_color=T.INPUT, text_color=T.TEXT,
+        self.text = ctk.CTkTextbox(self.input_box, width=470, height=170, corner_radius=14, border_width=0,
+                                   fg_color=T.CARD, border_color=T.CARD, text_color=T.TEXT,
                                    font=app.f_input, wrap="none")
         self.text.bind("<Control-Return>", lambda _e: (self.download(), "break")[1])
         self.text.bind("<KeyRelease>", lambda _e: self._update_count())
         self.text.bind("<<Paste>>", lambda _e: self.app.root.after(10, self._update_count), add=True)
         for w in (self.entry, self.text):
-            w.bind("<FocusIn>", lambda _e, w=w: w.configure(border_color=T.ACCENT), add=True)
-            w.bind("<FocusOut>", lambda _e, w=w: w.configure(border_color=T.INPUT), add=True)
+            w.bind("<FocusIn>", lambda _e: row.configure(border_color=T.SELECTED), add=True)
+            w.bind("<FocusOut>", lambda _e: row.configure(border_color=T.BORDER), add=True)
 
         btns = ctk.CTkFrame(row, fg_color="transparent")
-        btns.pack(side="left", anchor="n")
+        btns.pack(side="left", anchor="s", padx=(0, 6), pady=6)  # bottom corner of the list box
         self.parse_btn = app.button(btns, "Parse", self.parse, kind="soft", icon_name="search",
                                     height=48, width=108)
         self.download_btn = app.button(btns, "Download", self.download, kind="primary", icon_name="download",
@@ -724,6 +752,29 @@ class HomePage(ctk.CTkFrame):
         self.msg.configure(
             text=text or "Supports thousands of websites including YouTube, TikTok, X, Vimeo and more.",
             text_color=T.ERROR if kind == "err" else T.FAINT)
+
+    def _fit_hero(self):
+        """Make the logo (and in Multiple, the list box) as large as the window height allows."""
+        height, scale = self.winfo_height(), self._apply_widget_scaling(1)
+        rest = self.wrap.winfo_reqheight()  # everything but the logo and the list box
+        if self.hero.winfo_manager():
+            rest -= self.hero.winfo_reqheight()
+        if self.multiple:
+            rest -= self.text.winfo_reqheight()
+            choices = [(112, 170), (88, 170), (64, 170), (64, 120), (48, 110)]
+        else:
+            choices = [(112, 0), (88, 0), (64, 0), (48, 0)]
+        for logo, box in choices:
+            total = rest + (logo + 8 + box) * scale
+            if total <= height - 12:
+                break  # otherwise the smallest is used
+        if (logo, box) != self.hero_size:
+            self.hero_size = (logo, box)
+            self.hero.configure(image=self.app.logo(logo), height=logo + 8)
+            if box:
+                self.text.configure(height=box)
+        # Centred a little above the middle, but never cut off at the top.
+        self.wrap.place_configure(rely=max(0.45, min(0.5, (total / 2 + 6) / max(height, 1))))
 
     def _update_count(self):
         self.set_message()
@@ -892,7 +943,7 @@ class DetailPage(ctk.CTkFrame):
         for v in (self.v_method, self.v_video, self.v_audio):
             v.trace_add("write", lambda *_: self._update())
         self._update()
-        self.scroll._parent_canvas.yview_moveto(0)
+        self.scroll.scroll_to_top()
 
     def _media_card(self):
         app, info = self.app, self.info
@@ -1124,7 +1175,7 @@ class JobCard(ctk.CTkFrame):
     TW, TH = 128, 72
 
     def __init__(self, master, app, job):
-        super().__init__(master, fg_color=T.CARD, corner_radius=12, border_width=1, border_color=T.BORDER)
+        super().__init__(master, fg_color=T.CARD, corner_radius=16, border_width=1, border_color=T.BORDER)
         self.app, self.job = app, job
         self._thumb_url = None
         self._buttons_state = None
@@ -1265,7 +1316,7 @@ class HistoryCard(ctk.CTkFrame):
     TW, TH = 112, 63
 
     def __init__(self, master, app, entry, on_remove):
-        super().__init__(master, fg_color=T.CARD, corner_radius=12, border_width=1, border_color=T.BORDER)
+        super().__init__(master, fg_color=T.CARD, corner_radius=16, border_width=1, border_color=T.BORDER)
         self.grid_columnconfigure(1, weight=1)
         path = entry.get("filepath")
         exists = bool(path) and os.path.exists(path)
@@ -1526,6 +1577,9 @@ class SettingsPage(ctk.CTkFrame):
                    "(downloads still wait for the Download button)").grid(row=0, column=0, sticky="w", pady=6)
         app.switch(b, v["check_updates"], "Look for a new version when the app starts").grid(
             row=1, column=0, sticky="w", pady=6)
+        if T.glass_supported():
+            app.switch(b, v["glass"], "Glass effect (changes when you restart the app)").grid(
+                row=2, column=0, sticky="w", pady=6)
 
         # About
         b = card("About")
@@ -1566,7 +1620,7 @@ class SettingsPage(ctk.CTkFrame):
             if name == self.OTHER_SITE:
                 address = ctk.CTkInputDialog(
                     title="Log in", text="Address of the site's login page:", font=self.app.f_body,
-                    fg_color=T.BG, text_color=T.TEXT, button_fg_color=T.ACCENT,
+                    fg_color=T.SOLID, text_color=T.TEXT, button_fg_color=T.ACCENT,
                     button_hover_color=T.ACCENT_HOVER, button_text_color=T.ON_ACCENT, entry_fg_color=T.INPUT,
                     entry_border_color=T.BORDER, entry_text_color=T.TEXT).get_input()
                 if not address:

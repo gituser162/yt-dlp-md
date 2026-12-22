@@ -60,10 +60,11 @@ OPTION_DEFAULTS = {
     "concurrency": "2",
     "auto_paste": True,
     "check_updates": True,
+    "glass": True,
     "link_mode": "solo",
 }
 PRESET_FIELDS = [k for k in OPTION_DEFAULTS
-                 if k not in ("output_dir", "auto_paste", "check_updates", "link_mode", "concurrency")]
+                 if k not in ("output_dir", "auto_paste", "check_updates", "glass", "link_mode", "concurrency")]
 BUILTIN_PRESETS = {
     "Best video (mp4)": {"mode": "video", "quality": "Best", "container": "mp4"},
     "1080p mp4": {"mode": "video", "quality": "1080p", "container": "mp4"},

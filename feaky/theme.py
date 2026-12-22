@@ -1,35 +1,82 @@
 """Colours, fonts, icons and image helpers for the UI."""
 
+import ctypes
 import hashlib
 import io
 import os
+import sys
 import threading
 import urllib.request
 
 import customtkinter as ctk
 from PIL import Image, ImageDraw, ImageFont
 
-from .core import THUMB_DIR
+from .core import THUMB_DIR, load_config
 
 # ---------------------------------------------------------------- palette
-BG = "#101014"
-BAR = "#18181C"
-CARD = "#18181C"
-BORDER = "#2C2C32"
-INPUT = "#26262A"
-HOVER = "#303036"
-TEXT = "#E8E8EC"
-MUTED = "#9A9AA3"
-FAINT = "#63636C"
+BG = "#0F0E15"
+CARD = "#181721"
+BORDER = "#262433"
+INPUT = "#232130"
+HOVER = "#2F2C40"
+TEXT = "#ECEAF4"
+MUTED = "#A09DB2"
+FAINT = "#6E6B80"
+
+SOLID = BG  # for dialogs, which are never glass
+
+
+# ---------------------------------------------------------------- glass
+def glass_supported():
+    """Windows 11 22H2+ with transparency effects switched on."""
+    if os.name != "nt" or sys.getwindowsversion().build < 22621:
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+            return winreg.QueryValueEx(key, "EnableTransparency")[0] == 1
+    except OSError:
+        return False
+
+
+# Tk can't draw see-through colours, but Windows adds what Tk draws to the blurred backdrop:
+# black is clear glass, and dark colours are lightly tinted glass.
+GLASS = glass_supported() and load_config()["glass"]
+if GLASS:
+    BG, CARD, BORDER, INPUT, HOVER = "#000000", "#13111D", "#34304A", "#221F31", "#322E46"
+    MUTED, FAINT = "#B3B0C4", "#8885A0"
+
+
+GLASS_TINT = 0xCC1C0E12  # opacity, blue, green, red: dark enough to read text over a white window
+
+
+class _Accent(ctypes.Structure):
+    _fields_ = [("state", ctypes.c_int), ("flags", ctypes.c_int), ("color", ctypes.c_uint),
+                ("animation", ctypes.c_int)]
+
+
+class _Composition(ctypes.Structure):
+    _fields_ = [("attribute", ctypes.c_int), ("data", ctypes.c_void_p), ("size", ctypes.c_size_t)]
+
+
+def apply_glass(hwnd):
+    """Put a tinted, blurred view of what's behind the window behind the whole window.
+    (The documented DWM backdrops can't be tinted and turn grey when the window loses focus.)"""
+    accent = _Accent(4, 2, GLASS_TINT, 0)  # 4 = acrylic blur behind
+    data = _Composition(19, ctypes.cast(ctypes.byref(accent), ctypes.c_void_p), ctypes.sizeof(accent))
+    ctypes.windll.user32.SetWindowCompositionAttribute(ctypes.c_void_p(hwnd), ctypes.byref(data))
+
 
 ACCENT = "#9E86FF"
 ACCENT_HOVER = "#B09BFF"
 ON_ACCENT = "#16112B"
-ACCENT_SOFT = "#27233A"
-ACCENT_SOFT_HOVER = "#312B4A"
+ACCENT_SOFT = "#2A2445"
+ACCENT_SOFT_HOVER = "#352D57"
+SELECTED, SELECTED_HOVER = "#6F56E3", "#7D66EC"
 
 INFO, INFO_SOFT = "#70C0E8", "#1C2A35"
-ERROR, ERROR_SOFT = "#E88080", "#3A2226"
+ERROR, ERROR_SOFT, ERROR_SOFT_HOVER = "#E88080", "#3A2226", "#4A2A30"
 SUCCESS, SUCCESS_SOFT = "#63E2B7", "#1C3329"
 WARN, WARN_SOFT = "#F2C97D", "#3A3122"
 

@@ -43,7 +43,7 @@ Paste a link and press **Download**, or **Parse** it first to pick the exact for
 
 ## How to use it
 
-The top bar has three pages: **Home** (⌂), **Downloads** (↓) and **Settings** (⚙). When the Downloads tab isn't selected, its icon shows how many downloads are active.
+The top bar has three pages: **Home** (⌂), **Downloads** (↓) and **Settings** (⚙). The Downloads button shows how many downloads are active.
 
 ### Quick download
 
@@ -113,7 +113,7 @@ Every change is saved immediately.
   - **Filename template** ([yt-dlp output templates](https://github.com/yt-dlp/yt-dlp#output-template); e.g. `%(uploader)s/%(title)s.%(ext)s` gives each channel its own folder).
   - **Speed limit**, e.g. `2M` for 2 MB/s.
   - **Extra yt-dlp arguments.**
-- **Behaviour:** auto-paste copied links into the link box (downloads still wait for the Download button), and look for a new version when the app starts.
+- **Behaviour:** auto-paste copied links into the link box (downloads still wait for the Download button), look for a new version when the app starts, and the glass effect (Windows 11; needs *Transparency effects* on in Windows' Settings → Personalization → Colors).
 - **About:** versions of the bundled tools, **Check for updates**, **Update yt-dlp**, **Settings folder**, **Project page** and **Reset settings**.
 
 ### Private videos (cookies)
@@ -190,10 +190,11 @@ This fetches the tools if they are missing, bundles the app with PyInstaller int
 | `feaky/cookies.py` | Reading, encrypting and using cookies |
 | `feaky/login.py` | The login window that collects a site's cookies |
 | `feaky/updater.py` | Finding, downloading and starting app updates |
+| `feaky/widgets.py` | Smooth scrolling and flicker-free navigation buttons |
 | `feaky/theme.py` | Colours, icons (Windows' Segoe icon font), thumbnail rendering |
 | `fetch_tools.py` | Downloads yt-dlp, ffmpeg and deno into `bin\` (`--force` re-downloads them) |
 | `build.py` / `installer.iss` | App and installer build |
-| `assets/` | App icon (`make_icon.py` regenerates it) |
+| `assets/` | App icon, built from `mascot.png` by `make_icon.py` |
 
 ## Credits and licenses
 
