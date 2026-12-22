@@ -11,6 +11,8 @@ import sys
 import threading
 import time
 
+from . import cookies
+
 EXE = ".exe" if os.name == "nt" else ""
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 _APPDATA = os.environ.get("APPDATA") or os.path.expanduser("~")
@@ -57,10 +59,11 @@ OPTION_DEFAULTS = {
     "extra_args": "",
     "concurrency": "2",
     "auto_paste": True,
+    "check_updates": True,
     "link_mode": "solo",
 }
 PRESET_FIELDS = [k for k in OPTION_DEFAULTS
-                 if k not in ("output_dir", "auto_paste", "link_mode", "concurrency")]
+                 if k not in ("output_dir", "auto_paste", "check_updates", "link_mode", "concurrency")]
 BUILTIN_PRESETS = {
     "Best video (mp4)": {"mode": "video", "quality": "Best", "container": "mp4"},
     "1080p mp4": {"mode": "video", "quality": "1080p", "container": "mp4"},
@@ -301,21 +304,29 @@ def quick_label(o):
 
 # ---------------------------------------------------------------- parsing (yt-dlp -J)
 
-def parse_url(url, tools, playlist):
+def parse_url(url, tools, playlist, browser="none"):
     """Run yt-dlp -J. Returns (info dict, None) or (None, error message)."""
     cmd = tools.base_args() + ["-J", "--flat-playlist",
-                               "--yes-playlist" if playlist else "--no-playlist", "--", url]
+                               "--yes-playlist" if playlist else "--no-playlist"]
+    if browser != "none":
+        cmd += ["--cookies-from-browser", browser]
+    cookie_file = None
     try:
+        cmd, cookie_file = cookies.prepare(cmd + ["--", url], url)
         r = run_hidden(cmd, timeout=180)
     except subprocess.TimeoutExpired:
         return None, "Timed out while reading the link."
+    except OSError as e:
+        return None, str(e)
+    finally:
+        cookies.discard(cookie_file)
     if r.returncode == 0 and r.stdout.strip():
         try:
             return json.loads(r.stdout), None
         except ValueError:
             pass
     errors = [ln[7:] for ln in r.stderr.splitlines() if ln.startswith("ERROR: ")]
-    return None, (errors[-1] if errors else "Could not read this link.")
+    return None, (cookies.explain(errors[-1], url) if errors else "Could not read this link.")
 
 
 def human_size(n):
@@ -523,7 +534,7 @@ class Job:
         if m:
             self.multi_part = "+" in m.group(1)
         if line.startswith("ERROR: "):
-            self.error = line[7:]
+            self.error = cookies.explain(line[7:], self.url)
 
 
 def _json_str(text):
@@ -572,10 +583,12 @@ class DownloadManager:
 
     def _worker(self, job):
         rc = -1
+        cookie_file = None
         try:
+            cmd, cookie_file = cookies.prepare(job.cmd, job.url)
             env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
             job.proc = subprocess.Popen(
-                job.cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                 text=True, encoding="utf-8", errors="replace", bufsize=1,
                 creationflags=NO_WINDOW, env=env)
             for line in job.proc.stdout:
@@ -583,6 +596,8 @@ class DownloadManager:
             rc = job.proc.wait()
         except Exception as e:  # noqa: BLE001 - report anything in the job log
             self.post(("line", job, f"ERROR: {e}"))
+        finally:
+            cookies.discard(cookie_file)
         self.post(("exit", job, rc))
 
     def handle_exit(self, job, rc):
@@ -627,3 +642,4 @@ class DownloadManager:
         for job in self.running():
             job.stop_reason = "cancel"
             kill_tree(job.proc)
+        cookies.cleanup(0)

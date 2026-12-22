@@ -37,7 +37,7 @@ Paste a link and press **Download**, or **Parse** it first to pick the exact for
 
 **Windows SmartScreen:** the installer isn't code-signed, so Windows may show "Windows protected your PC" the first time. Click **More info → Run anyway**.
 
-**Update:** run the installer of a newer version. It replaces the old one and keeps your settings and download history.
+**Update:** when a new version is out, an **Update** button appears in the top bar. Press it and the app downloads the update, installs it and restarts, keeping your settings and history. Updates are small because ffmpeg and the other tools are only downloaded again when they change. Version 1.2.1 and older don't have this button: run the newer installer once.
 
 **Uninstall:** go to *Settings → Apps → Installed apps → Feaky Downloader → Uninstall*.
 
@@ -108,20 +108,37 @@ Every change is saved immediately.
   - Skip already downloaded: remembers what you downloaded and skips it next time.
   - Safe filenames: plain letters only.
   - Embed subtitles: e.g. `en`, `en,de` or `all`.
+- **Cookies:** log in to a site to get its private videos (see below), paste cookies, or read them from a browser.
 - **Advanced:**
   - **Filename template** ([yt-dlp output templates](https://github.com/yt-dlp/yt-dlp#output-template); e.g. `%(uploader)s/%(title)s.%(ext)s` gives each channel its own folder).
-  - **Cookies from browser**, for age-restricted or members-only videos.
   - **Speed limit**, e.g. `2M` for 2 MB/s.
   - **Extra yt-dlp arguments.**
-- **Behaviour:** auto-paste copied links into the link box. Downloads still wait for the Download button.
-- **About:** versions of the bundled tools, **Update yt-dlp**, **Settings folder**, **Project page** and **Reset settings**.
+- **Behaviour:** auto-paste copied links into the link box (downloads still wait for the Download button), and look for a new version when the app starts.
+- **About:** versions of the bundled tools, **Check for updates**, **Update yt-dlp**, **Settings folder**, **Project page** and **Reset settings**.
+
+### Private videos (cookies)
+
+Some videos only open when you're logged in, such as private Instagram videos from people you follow. Your cookies let Feaky use your login. It can only get videos your account can already see.
+
+1. In Feaky, go to Settings → **Cookies**, pick the site and press **Log in**.
+2. Log in in the browser window that opens. It closes by itself and the cookies are saved.
+
+For a site that isn't in the list, choose **Other site…**, enter its login page, log in, then close the window yourself. Repeat the steps to add another site. Logging in again replaces a site's old cookies, and each site only gets its own.
+
+The window needs Chrome, Edge or Brave. It uses a new, temporary profile that is deleted afterwards, so your own browser isn't touched, and Feaky never sees your password.
+
+If a site refuses to log in there, export its cookies from your own browser with an extension you trust, as `cookies.txt` or JSON. Copy the text and press **Paste** → **Save cookies**.
+
+- **Cookies work like a password.** Never share them. Feaky stores them encrypted for your Windows user, and **Remove saved** deletes them.
+- **YouTube** changes its cookies often. If you export them yourself, use a private window and then close it, so they last longer.
+- Sites may limit accounts that download a lot.
 
 ## Troubleshooting
 
 | Problem | What to try |
 |---|---|
 | A download fails or a site stops working | Settings → **Update yt-dlp**, then try again. Sites change often, and yt-dlp keeps up. |
-| "Sign in to confirm your age" or a private video | Set **Cookies from browser** to the browser where you're logged in. Close that browser first if it fails. |
+| "Sign in to confirm your age" or a private video | Log in under Settings → **Cookies** (see [Private videos](#private-videos-cookies)). |
 | Parse shows an error | Check the link in a browser. Some sites need cookies (see above). |
 | Something else failed | Open the download's log (☰) to see yt-dlp's exact message. |
 
@@ -157,6 +174,12 @@ python build.py
 
 This fetches the tools if they are missing, bundles the app with PyInstaller into `dist\FeakyDownloader\`, and compiles `dist\FeakyDownloader-Setup-<version>.exe`. Use `--no-installer` to build only the app folder. The version comes from `__version__` in `feaky/__init__.py`.
 
+### Publish a release
+
+1. Raise `__version__` in `feaky/__init__.py`. If the ffmpeg or deno in `bin\` changed since the last release, raise `TOOLS_VERSION` too, so older copies download the full installer.
+2. Run `python build.py`.
+3. Create a GitHub release tagged `v<version>` and upload **both** files: `FeakyDownloader-Setup-<version>.exe` and the small `FeakyDownloader-Update-<version>-tools<n>.exe`. Keep the file names, because the app looks for them.
+
 ### Project layout
 
 | Path | Purpose |
@@ -164,6 +187,9 @@ This fetches the tools if they are missing, bundles the app with PyInstaller int
 | `feaky_downloader.py` | Entry point |
 | `feaky/app.py` | The window: top bar, Home, details (Parse), Downloads and Settings pages |
 | `feaky/core.py` | Non-UI logic: settings, yt-dlp command building, parsing, the download queue |
+| `feaky/cookies.py` | Reading, encrypting and using cookies |
+| `feaky/login.py` | The login window that collects a site's cookies |
+| `feaky/updater.py` | Finding, downloading and starting app updates |
 | `feaky/theme.py` | Colours, icons (Windows' Segoe icon font), thumbnail rendering |
 | `fetch_tools.py` | Downloads yt-dlp, ffmpeg and deno into `bin\` (`--force` re-downloads them) |
 | `build.py` / `installer.iss` | App and installer build |

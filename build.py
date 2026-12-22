@@ -1,6 +1,7 @@
 """Build Feaky Downloader and its Windows installer.
 
-    python build.py            # app folder + installer  -> dist\FeakyDownloader-Setup-<version>.exe
+    python build.py            # app folder + installers -> dist\FeakyDownloader-Setup-<version>.exe
+                               #   and the small dist\FeakyDownloader-Update-<version>-tools<n>.exe
     python build.py --no-installer   # only the app folder -> dist\FeakyDownloader\
 
 Steps: download yt-dlp/ffmpeg/deno into bin\ if missing, install build dependencies,
@@ -23,9 +24,9 @@ def run(*cmd):
     subprocess.run(cmd, cwd=ROOT, check=True)
 
 
-def version():
+def constant(name):
     with open(os.path.join(ROOT, "feaky", "__init__.py"), encoding="utf-8") as f:
-        return re.search(r'^__version__ = "([^"]+)"', f.read(), re.M).group(1)
+        return re.search(rf'^{name} = "?([\w.]+)', f.read(), re.M).group(1)
 
 
 def find_iscc():
@@ -56,9 +57,12 @@ def main():
         sys.exit("\nInno Setup not found. Install it with:\n"
                  "  winget install --id JRSoftware.InnoSetup -e --scope user\n"
                  "or run with --no-installer to build only the app folder.")
-    ver = version()
+    ver, tools = constant("__version__"), constant("TOOLS_VERSION")
     run(iscc, "/Q", f"/DMyAppVersion={ver}", "installer.iss")
-    print(f"\nInstaller: {os.path.join(ROOT, 'dist', f'FeakyDownloader-Setup-{ver}.exe')}")
+    run(iscc, "/Q", f"/DMyAppVersion={ver}", f"/DUpdateTools={tools}", "installer.iss")
+    print("\nUpload both files to the GitHub release:")
+    for name in (f"FeakyDownloader-Setup-{ver}.exe", f"FeakyDownloader-Update-{ver}-tools{tools}.exe"):
+        print(" ", os.path.join(ROOT, "dist", name))
 
 
 if __name__ == "__main__":

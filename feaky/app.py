@@ -15,8 +15,11 @@ import customtkinter as ctk
 from PIL import Image
 
 from . import APP_NAME, REPO_URL, __version__
+from . import cookies
 from . import core as C
+from . import login
 from . import theme as T
+from . import updater
 from .theme import icon
 
 TRIM_RE = re.compile(r"^\d+(:\d{1,2}){0,2}(\.\d+)?$")
@@ -43,6 +46,12 @@ class App:
         self.cfg = C.load_config()
         self.user_presets = dict(self.cfg.get("user_presets") or {})
         self.history = C.load_history()
+        cookies.cleanup()
+        updater.cleanup()
+        self.release = None      # newer release, if any
+        self.update_file = None  # its downloaded installer
+        self.updating = False
+        self.install_on_exit = False
         self.events = queue.Queue()
         self.manager = C.DownloadManager(self.events.put)
         self.thumbs = T.ThumbLoader(self.events.put)
@@ -92,6 +101,8 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(80, self._poll)
         threading.Thread(target=self._read_ytdlp_version, daemon=True).start()
+        if updater.can_install() and self.vars["check_updates"].get():
+            self.check_updates(quiet=True)
 
     # ------------------------------------------------------------ shell
 
@@ -119,6 +130,8 @@ class App:
         right = ctk.CTkFrame(bar, fg_color="transparent")
         right.pack(side="right", padx=16)
         self._nav_button(right, "settings", "Settings", "settings").pack(side="right")
+        self.update_pill = self.button(right, "Update", self.update_app, kind="soft", icon_name="update",
+                                       height=34)
 
         ctk.CTkLabel(self.root, text=f"© {datetime.date.today().year} {APP_NAME} · v{__version__}",
                      font=self.f_small, text_color=T.FAINT).pack(side="bottom", pady=(2, 10))
@@ -441,10 +454,10 @@ class App:
         return bool(added)
 
     def parse(self, url, done):
-        playlist = self.vars["playlist"].get()
+        playlist, browser = self.vars["playlist"].get(), self.vars["cookies"].get()
 
         def work():
-            info, err = C.parse_url(url, self.tools, playlist)
+            info, err = C.parse_url(url, self.tools, playlist, browser)
             self.events.put(lambda: done(info, err))
         threading.Thread(target=work, daemon=True).start()
 
@@ -463,6 +476,83 @@ class App:
         elif job.state == "failed":
             self.toast(f"Failed: {job.error}", "err")
         self.pages["downloads"].sync()
+
+    def check_updates(self, quiet=False):
+        """Look for a newer app version. quiet: only speak up if there is one."""
+        if self.updating:
+            return
+        self.updating = True
+        self._sync_update("Checking…")
+
+        def work():
+            release, error = None, ""
+            try:
+                release = updater.check()
+            except Exception as e:  # noqa: BLE001 - offline, rate limit, odd reply...
+                error = f"Could not check for updates: {e}"
+
+            def done():
+                self.updating = False
+                self.release = release or self.release
+                self._sync_update()
+                if not quiet and not self.release:
+                    self.toast(error or "You have the latest version", "err" if error else "ok")
+            self.events.put(done)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _sync_update(self, busy=""):
+        """Show the update state in the top bar and in Settings > About."""
+        text = busy or (f"Update to {self.release['version']}" if self.release else "")
+        state = "disabled" if busy else "normal"
+        self.pages["settings"].update_btn.configure(text=" " + (text or "Check for updates"), state=state)
+        if self.release:
+            self.update_pill.configure(text=" " + text, state=state)
+            self.update_pill.pack(side="right", padx=(0, 8))
+
+    def update_app(self):
+        """Download the new version, then close and let its installer reopen the app."""
+        if not self.release:
+            self.check_updates()
+            return
+        if not updater.can_install():
+            webbrowser.open(updater.RELEASE_PAGE)
+            return
+        if self.updating:
+            return
+        if self.update_file:
+            self._install_update()
+            return
+        r = self.release
+        if not messagebox.askyesno("Update", f"Update to version {r['version']}? ({C.human_size(r['size'])})\n\n"
+                                   "The app restarts when it's ready. Your settings, cookies and history are kept."):
+            return
+        self.updating = True
+        self._sync_update("Updating 0%")
+
+        def work():
+            path, error = None, ""
+            try:
+                path = updater.download(r, lambda p: self.events.put(lambda: self._sync_update(f"Updating {p}%")))
+            except Exception as e:  # noqa: BLE001
+                error = str(e)
+
+            def done():
+                self.updating = False
+                self.update_file = path
+                self._sync_update()
+                if error:
+                    self.toast(f"Update failed: {error}", "err")
+                else:
+                    self._install_update()
+            self.events.put(done)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _install_update(self):
+        if self.manager.active():  # unfinished downloads would be lost
+            self.toast("Update ready. Finish or cancel your downloads, then press Update again.")
+            return
+        self.install_on_exit = True
+        self.on_close()
 
     def update_ytdlp(self, button):
         if self.manager.running():
@@ -541,6 +631,7 @@ class App:
         if self.manager.running() and not messagebox.askyesno(
                 "Quit", "Downloads are still running. Stop them and quit?"):
             return
+        self.pages["settings"].stop_login()
         self.manager.stop_all()
         self._save_now()
         self.root.destroy()
@@ -1310,6 +1401,8 @@ class DownloadsPage(ctk.CTkFrame):
 # ====================================================================== settings
 
 class SettingsPage(ctk.CTkFrame):
+    OTHER_SITE = "Other site…"
+
     def __init__(self, app):
         super().__init__(app.content, fg_color=T.BG, corner_radius=0)
         self.app = app
@@ -1386,18 +1479,53 @@ class SettingsPage(ctk.CTkFrame):
         app.label(subs_row, "   e.g. en, en,de or all", "faint", font=app.f_small).pack(side="left")
         self.video_widgets += [subs, langs]
 
+        # Cookies
+        b = card("Cookies")
+        app.label(b, "For videos only your account can see, such as private Instagram videos from people you follow.\n"
+                     "Pick a site and log in: a separate browser window opens, and Feaky saves the cookies for you.\n"
+                     "Cookies work like a password. They are stored encrypted on this PC, and each site only gets "
+                     "its own.",
+                  "faint", font=app.f_small, justify="left").grid(row=0, column=0, columnspan=2, sticky="w")
+        self.login = self.login_thread = None
+        btns = ctk.CTkFrame(b, fg_color="transparent")
+        btns.grid(row=1, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.login_site = tk.StringVar(value=next(iter(login.SITES)))
+        self.login_menu = app.option(btns, self.login_site, [*login.SITES, self.OTHER_SITE], width=150)
+        self.login_menu.pack(side="left")
+        self.login_btn = app.button(btns, "Log in", self.toggle_login, icon_name="person", height=34)
+        self.login_btn.pack(side="left", padx=(8, 0))
+        self.cookie_remove = app.button(btns, "Remove saved", self.remove_cookies, kind="ghost",
+                                        icon_name="delete", height=34)
+        self.cookie_remove.pack(side="left", padx=(8, 0))
+        self.cookie_status = app.label(b, "", font=app.f_small)
+        self.cookie_status.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 6))
+        app.label(b, "Or paste a cookies.txt file or JSON export:", "faint", font=app.f_small).grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.cookie_box = ctk.CTkTextbox(b, height=60, corner_radius=8, border_width=1, fg_color=T.INPUT,
+                                         border_color=T.INPUT, text_color=T.TEXT, font=app.f_mono, wrap="char")
+        self.cookie_box.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        btns = ctk.CTkFrame(b, fg_color="transparent")
+        btns.grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 6))
+        app.button(btns, "Paste", self.paste_cookies, kind="secondary", icon_name="paste",
+                   height=34).pack(side="left")
+        app.button(btns, "Save cookies", self.save_cookies, kind="soft", icon_name="check",
+                   height=34).pack(side="left", padx=(8, 0))
+        row(b, 6, "Or read from browser", app.option(b, v["cookies"], C.BROWSERS, width=140),
+            note="works best with Firefox; Chrome and Edge usually block it")
+        self.sync_cookies()
+
         # Advanced
         b = card("Advanced")
         row(b, 0, "Filename template", app.entry(b, v["template"], width=420))
-        row(b, 1, "Cookies from browser", app.option(b, v["cookies"], C.BROWSERS, width=140),
-            note="for age-restricted or members-only videos")
-        row(b, 2, "Speed limit", app.entry(b, v["rate_limit"], width=110), note="e.g. 2M, empty = no limit")
-        row(b, 3, "Extra yt-dlp arguments", app.entry(b, v["extra_args"], width=420))
+        row(b, 1, "Speed limit", app.entry(b, v["rate_limit"], width=110), note="e.g. 2M, empty = no limit")
+        row(b, 2, "Extra yt-dlp arguments", app.entry(b, v["extra_args"], width=420))
 
         # Behaviour
         b = card("Behaviour")
         app.switch(b, v["auto_paste"], "Auto-paste copied links into the link box when the window is focused "
                    "(downloads still wait for the Download button)").grid(row=0, column=0, sticky="w", pady=6)
+        app.switch(b, v["check_updates"], "Look for a new version when the app starts").grid(
+            row=1, column=0, sticky="w", pady=6)
 
         # About
         b = card("About")
@@ -1405,9 +1533,12 @@ class SettingsPage(ctk.CTkFrame):
         self.about.grid(row=0, column=0, columnspan=2, sticky="w")
         btns = ctk.CTkFrame(b, fg_color="transparent")
         btns.grid(row=1, column=0, columnspan=2, sticky="w", pady=(12, 0))
-        upd = app.button(btns, "Update yt-dlp", lambda: app.update_ytdlp(upd), kind="soft",
-                         icon_name="update", height=34)
-        upd.pack(side="left")
+        self.update_btn = app.button(btns, "Check for updates", app.update_app, kind="soft",
+                                     icon_name="update", height=34)
+        self.update_btn.pack(side="left")
+        upd = app.button(btns, "Update yt-dlp", lambda: app.update_ytdlp(upd), kind="ghost",
+                         icon_name="download", height=34)
+        upd.pack(side="left", padx=(8, 0))
         app.button(btns, "Settings folder", lambda: os.startfile(C.CONFIG_DIR) if os.path.isdir(C.CONFIG_DIR) else None,
                    kind="ghost", icon_name="folder", height=34).pack(side="left", padx=(8, 0))
         app.button(btns, "Project page", lambda: webbrowser.open(REPO_URL), kind="ghost",
@@ -1423,6 +1554,98 @@ class SettingsPage(ctk.CTkFrame):
             w.configure(state="disabled" if audio else "normal")
         for w in self.audio_widgets:
             w.configure(state="normal" if audio else "disabled")
+
+    def toggle_login(self):
+        """Open the login window, or cancel it if it is already open."""
+        if self.login:
+            self.login.cancel()
+            self.login_btn.configure(state="disabled")
+            return
+        name = self.login_site.get()
+        try:
+            if name == self.OTHER_SITE:
+                address = ctk.CTkInputDialog(
+                    title="Log in", text="Address of the site's login page:", font=self.app.f_body,
+                    fg_color=T.BG, text_color=T.TEXT, button_fg_color=T.ACCENT,
+                    button_hover_color=T.ACCENT_HOVER, button_text_color=T.ON_ACCENT, entry_fg_color=T.INPUT,
+                    entry_border_color=T.BORDER, entry_text_color=T.TEXT).get_input()
+                if not address:
+                    return
+                target = login.site_from_address(address)
+                hint = "Log in, then close the browser window to save."
+            else:
+                target = login.SITES[name]
+                hint = "Log in in the browser window. It closes by itself when you're done."
+        except ValueError as e:
+            self.cookie_status.configure(text=str(e), text_color=T.ERROR)
+            return
+        self.login = current = login.Login(*target)
+        self.login_menu.configure(state="disabled")
+        self.login_btn.configure(text=" Cancel")
+        self.cookie_status.configure(text=hint, text_color=T.ACCENT)
+
+        def work():
+            found, error = [], ""
+            try:
+                found = current.run()
+            except Exception as e:  # noqa: BLE001 - show anything to the user
+                error = str(e) or "Could not log in."
+            self.app.events.put(lambda: self._login_done(current, found, error))
+        self.login_thread = threading.Thread(target=work, daemon=True)
+        self.login_thread.start()
+
+    def _login_done(self, current, found, error):
+        self.login = None
+        self.login_menu.configure(state="normal")
+        self.login_btn.configure(state="normal", text=" Log in")
+        if found:
+            try:
+                cookies.save_new(found)
+            except OSError as e:
+                error = str(e)
+        self.sync_cookies()
+        if error:
+            self.cookie_status.configure(text=error, text_color=T.ERROR)
+        elif found:
+            self.app.toast(f"Cookies saved for {current.site}", "ok")
+        elif not current.cancelled:
+            self.cookie_status.configure(text="The window was closed before you were logged in. Nothing was saved.",
+                                         text_color=T.ERROR)
+
+    def stop_login(self):
+        if self.login:
+            self.login.cancel()
+            self.login_thread.join(10)
+
+    def paste_cookies(self):
+        self.cookie_box.delete("1.0", "end")
+        self.cookie_box.insert("1.0", self.app._clipboard())
+
+    def save_cookies(self):
+        try:
+            sites = cookies.add(self.cookie_box.get("1.0", "end"))
+        except (ValueError, OSError) as e:
+            self.cookie_status.configure(text=str(e), text_color=T.ERROR)
+            return
+        self.cookie_box.delete("1.0", "end")
+        self.sync_cookies()
+        self.app.toast("Cookies saved for " + truncate(", ".join(sites), 60), "ok")
+
+    def remove_cookies(self):
+        try:
+            cookies.clear()
+        except OSError as e:
+            self.cookie_status.configure(text=str(e), text_color=T.ERROR)
+            return
+        self.cookie_box.delete("1.0", "end")
+        self.sync_cookies()
+
+    def sync_cookies(self):
+        sites = cookies.sites()
+        self.cookie_status.configure(
+            text="Saved for: " + truncate(", ".join(sites), 90) if sites else "No cookies saved.",
+            text_color=T.SUCCESS if sites else T.MUTED)
+        self.cookie_remove.configure(state="normal" if sites else "disabled")
 
     def sync_about(self):
         t = self.app.tools
@@ -1443,5 +1666,7 @@ def main():
             pass
     ctk.set_appearance_mode("dark")
     root = ctk.CTk()
-    App(root)
+    app = App(root)
     root.mainloop()
+    if app.install_on_exit:
+        updater.launch(app.update_file)
